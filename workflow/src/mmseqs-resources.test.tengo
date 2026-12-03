@@ -1,0 +1,50 @@
+// Unit tests for the MMseqs2 easy-search resource requests. Pure Tengo, no backend.
+// Run with `pl-tengo test` from workflow/.
+
+test := import("@platforma-sdk/workflow-tengo:test")
+exec := import("@platforma-sdk/workflow-tengo:exec")
+res := import(":mmseqs-resources")
+
+f := exec.formula
+
+GiB := 1073741824
+
+// Evaluate the RAM formula against a target FASTA of sizeBytes.
+evalRam := func(sizeBytes) {
+	fileName := "clones.fasta"
+	resolved := f.resolveAst(res.ram(undefined), { targets: [fileName] }, [fileName])
+	resolver := {
+		size: func(files) { return sizeBytes },
+		lineCount: func(files) { return 0 }
+	}
+	return f.evaluateResource(resolved, resolver, "test")
+}
+
+// FASTA bytes of n VH targets in the block's format.
+vhFasta := func(n) { return n * 147 }
+
+TestRamFloor := func() {
+	test.isEqual(4 * GiB, evalRam(0))
+	test.isEqual(4 * GiB, evalRam(vhFasta(100000)))
+	// 2 x (1 GiB + 1.1 GiB) = 4.2 GiB at 10^6 targets
+	test.isTrue(evalRam(vhFasta(1000000)) > 4 * GiB)
+}
+
+TestRamTwiceNeed := func() {
+	// 10^7 VH targets: measured need 11.7 GiB; request 2 x (1 + 11.0) = 24 GiB
+	r := evalRam(vhFasta(10000000))
+	test.isTrue(r >= 2 * 11.7 * GiB)
+	test.isTrue(r < 24.1 * GiB)
+	// no upper cap: 10^8 targets about 222 GiB
+	test.isTrue(evalRam(vhFasta(100000000)) > 200 * GiB)
+}
+
+TestMemoryOverride := func() {
+	test.isEqual("2GiB", res.ram(2))
+	test.isEqual("128GiB", res.ram(128))
+}
+
+TestDefaults := func() {
+	test.isEqual(2, res.defaultCpu)
+	test.isEqual("{int(ceil(system.ram.gb * 0.8))}G", res.splitMemoryLimit)
+}

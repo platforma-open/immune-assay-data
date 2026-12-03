@@ -378,7 +378,7 @@ self.body(func(args) {
 		arg("-n").arg("2"). // Require at least 2 non-empty lines (header + 1 data line)
 		addFile("input.file", mmseqsResultTsv).
 		saveStdoutContent().
-		mem("8GiB").
+		mem("4GiB").
 		cpu(1).
 		inLightQueue().
 		run()
