@@ -24,6 +24,7 @@ getUniqueValuesTpl := assets.importTemplate(":get-unique-values")
  */
  runXlsxToCsv := func(fileXlsx) {
 	e := exec.builder().
+		name("xlsx-to-csv").
 		software(xlsxToCsvSw).
 		mem("16GiB").
 		cpu(1).
@@ -41,6 +42,7 @@ getUniqueValuesTpl := assets.importTemplate(":get-unique-values")
  */
 runFastaToTsv := func(fileFasta) {
 	e := exec.builder().
+		name("fasta-to-tsv").
 		software(fastaToTsvSw).
 		mem("8GiB").
 		cpu(1).
@@ -60,6 +62,7 @@ runFastaToTsv := func(fileFasta) {
  */
 runTsvToFasta := func(fileTsv, idCol, seqCol) {
 	e := exec.builder().
+		name("assay-tsv-to-fasta").
 		software(prepareFastaSw).
 		mem("8GiB").
 		cpu(1).
@@ -74,7 +77,7 @@ runTsvToFasta := func(fileTsv, idCol, seqCol) {
 
 prepareAssayFile := func(file, xsvType, sequenceColumnHeader) {
     // assign ids to assay sequences
-    ptw := pt.workflow()
+    ptw := pt.workflow().name("assay-ids")
     df := ptw.frame({
         file: file,
         xsvType: xsvType
@@ -152,6 +155,7 @@ runSequenceMatch := func(assayTsv, clonesTsv, mem, cpu) {
 	}
 
 	e := exec.builder().
+		name("exact-match").
 		software(sequenceMatchSw).
 		mem(matchMem).
 		cpu(matchCpu).
@@ -263,6 +267,7 @@ self.body(func(args) {
 
 		// Dynamically determine coverage mode by comparing average sequence lengths
 		coverageModeRun := exec.builder().
+			name("coverage-mode").
 			software(covModeCalcSw).
 			mem("16GiB").
 			cpu(1).
@@ -280,6 +285,7 @@ self.body(func(args) {
 		// Running two searches against 25M sequences each uses half the peak disk
 		// of a single 50M search. E-values are normalized to the full database size.
 		splitRun := exec.builder().
+			name("split-fasta").
 			software(splitFastaSw).
 			mem("8GiB").
 			cpu(1).
@@ -355,6 +361,7 @@ self.body(func(args) {
 
 		// Merge both raw results, add header, and normalize e-values to full database size
 		mergeRun := exec.builder().
+			name("merge-results").
 			software(mergeResultsSw).
 			mem("16GiB").
 			cpu(1).
@@ -373,6 +380,7 @@ self.body(func(args) {
 
 	// Check if results are empty (only header line or nothing)
 	checkResultsRun := exec.builder().
+		name("results-empty-check").
 		software(checkContentEmptySw).
 		arg("-i").arg("input.file").
 		arg("-n").arg("2"). // Require at least 2 non-empty lines (header + 1 data line)
@@ -394,7 +402,7 @@ self.body(func(args) {
 	}
 
 	// Post-processing with PT
-	ptw2 := pt.workflow()
+	ptw2 := pt.workflow().name("results-postprocess")
 	dfRes := ptw2.frame({
 		file: mmseqsResultTsv,
 		xsvType: "tsv"

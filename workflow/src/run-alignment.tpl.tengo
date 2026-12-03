@@ -29,6 +29,7 @@ self.body(func(args) {
 	}
 
 	mmseqs := exec.builder().
+		name("mmseqs-search").
 		software(mmseqsSw).
 		resources({ onCPU: { cpu: cpu, ram: mmseqsRes.ram(args.metaInputs.mem) } }).
 		arg("easy-search").

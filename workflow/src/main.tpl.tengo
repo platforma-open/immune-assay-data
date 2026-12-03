@@ -111,7 +111,7 @@ wf.body(func(args) {
 		if !is_undefined(filterColumn) {
 			lenFrame = pt.p.inner(lenFrame, pt.p.column("subsetFilter", filterColumn))
 		}
-		minLenWf := pt.workflow()
+		minLenWf := pt.workflow().name("min-length")
 		minLenWf.frame(lenFrame).
 			select(pt.col("len").min().alias("min_len")).
 			saveContent("min_len.ndjson")
@@ -176,6 +176,7 @@ wf.body(func(args) {
 
 	// Convert clones TSV to FASTA and check if empty
 	clonesFastaRun := exec.builder().
+		name("clones-to-fasta").
 		software(prepareFastaSw).
 		mem("8GiB").
 		cpu(1).
@@ -190,6 +191,7 @@ wf.body(func(args) {
 
 	// Check if clones are empty before running mmseqs2
 	checkClonesRun := exec.builder().
+		name("clones-empty-check").
 		software(checkContentEmptySw).
 		arg("-i").arg("input.file").
 		arg("-n").arg("1").
