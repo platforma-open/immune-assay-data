@@ -36,7 +36,7 @@ self.body(func(args) {
 		arg("clones.fasta").
 		arg("results.tsv").
 		arg("tmp").
-		arg("--split-memory-limit").argWithVar(mmseqsRes.splitMemoryLimit).
+		arg("--split-memory-limit").argExpr(mmseqsRes.splitMemoryLimit).
 		arg("--threads").arg(string(cpu)).
 		arg("--max-seqs").arg(string(maxSeqs)).
 		arg("--search-type").arg(mmseqsSearchType).
