@@ -47,7 +47,7 @@ TestMemoryOverride := func() {
 
 TestSplitMemoryLimitInMiB := func() {
 	// MiB of the grant, not base-10 GB: GB rounds down and loses up to 7 % per GiB
-	test.isTrue(text.contains(res.splitMemoryLimit, "system.ram.mib * 80 / 100"))
+	test.isTrue(text.contains(res.splitMemoryLimit, "int(system.ram.mib * 80 / 100)"))
 	test.isTrue(text.has_suffix(res.splitMemoryLimit, "}M"))
 	test.isFalse(text.contains(res.splitMemoryLimit, "system.ram.gb"))
 }
