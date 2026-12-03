@@ -1,0 +1,40 @@
+// Resource requests of the MMseqs2 easy-search step.
+
+exec := import("@platforma-sdk/workflow-tengo:exec")
+
+f := exec.formula
+
+// Memory from the size of the target (clones) FASTA:
+//     need    = needInterceptGiB + needBytesPerTarget x targets
+//     request = max(requestFloorGiB, requestNeedFactor x need)
+// targets = FASTA bytes / fastaBytesPerTarget. The caller tags the target FASTA "targets".
+needInterceptGiB := 1       // GiB at zero targets
+needBytesPerTarget := 1181  // RAM bytes per target (1.1 GiB per 10^6 targets)
+fastaBytesPerTarget := 147  // FASTA bytes per target: 21-char key header, 122-aa VH, 80-column lines
+requestNeedFactor := 2
+requestFloorGiB := 4
+
+defaultCpu := 2
+
+// --split-memory-limit as 80 % of the granted RAM. Without it MMseqs2 sizes itself
+// from node RAM and is OOM-killed under a pod limit.
+splitMemoryLimit := "{int(ceil(system.ram.gb * 0.8))}" + "G"
+
+// ram returns the RAM request. The block's Memory setting (GiB) replaces the formula.
+ram := func(memOverrideGiB) {
+	if !is_undefined(memOverrideGiB) {
+		return string(memOverrideGiB) + "GiB"
+	}
+	return f.size("targets").
+		dividedBy(fastaBytesPerTarget).
+		times(needBytesPerTarget).
+		plus(f.gib(needInterceptGiB)).
+		times(requestNeedFactor).
+		atLeast(f.gib(requestFloorGiB))
+}
+
+export {
+	ram: ram,
+	defaultCpu: defaultCpu,
+	splitMemoryLimit: splitMemoryLimit
+}
