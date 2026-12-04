@@ -9,6 +9,7 @@ path := import("@platforma-sdk/workflow-tengo:path")
 json := import("json")
 text := import("text")
 render := import("@platforma-sdk/workflow-tengo:render")
+helperRes := import(":helper-resources")
 
 modality := import(":modality")
 
@@ -178,8 +179,7 @@ wf.body(func(args) {
 	clonesFastaRun := exec.builder().
 		name("clones-to-fasta").
 		software(prepareFastaSw).
-		mem("8GiB").
-		cpu(1).
+		resources({ onCPU: { cpu: 1, ram: helperRes.prepareFasta() } }).
 		addFile("input.tsv", clonesTsv).
 		arg("-i").arg("input.tsv").
 		arg("-o").arg("output.fasta").
@@ -197,7 +197,7 @@ wf.body(func(args) {
 		arg("-n").arg("1").
 		addFile("input.file", clonesFasta).
 		saveStdoutContent().
-		mem("8GiB").
+		mem(helperRes.streaming).
 		cpu(1).
 		inLightQueue().
 		run()

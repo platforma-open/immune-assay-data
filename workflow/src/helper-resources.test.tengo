@@ -1,0 +1,48 @@
+// Unit tests for the helper-step RAM requests. Pure Tengo, no backend.
+// Run with `pl-tengo test` from workflow/.
+
+test := import("@platforma-sdk/workflow-tengo:test")
+exec := import("@platforma-sdk/workflow-tengo:exec")
+res := import(":helper-resources")
+
+f := exec.formula
+
+GiB := 1073741824
+MB := 1000000
+
+// Evaluate a RAM formula against one input file of sizeBytes.
+evalRam := func(formula, sizeBytes) {
+	fileName := "input"
+	resolved := f.resolveAst(formula, {}, [fileName])
+	resolver := {
+		size: func(files) { return sizeBytes },
+		lineCount: func(files) { return 0 }
+	}
+	return f.evaluateResource(resolved, resolver, "test")
+}
+
+TestStreamingIsFloor := func() {
+	test.isEqual("4GiB", res.streaming)
+}
+
+TestFloorForSmallInputs := func() {
+	test.isEqual(4 * GiB, evalRam(res.prepareFasta(), 0))
+	test.isEqual(4 * GiB, evalRam(res.fastaToTsv(), 100 * MB))
+	test.isEqual(4 * GiB, evalRam(res.xlsxToCsv(), 100 * MB))
+}
+
+TestTwiceMeasuredNeed := func() {
+	// Measured peaks (polars 1.33.1, openpyxl 3.1.5): 1.26 GiB for a 433 MB wide TSV,
+	// 0.88 GiB for a 145 MB FASTA, 64 MiB for a 6.5 MB xlsx
+	test.isTrue(evalRam(res.prepareFasta(), 433 * MB) >= 2 * 1.26 * GiB)
+	test.isTrue(evalRam(res.fastaToTsv(), 145 * MB) >= 2 * 0.88 * GiB)
+	test.isTrue(evalRam(res.xlsxToCsv(), 6516 * 1024) >= 2 * 0.0625 * GiB)
+}
+
+TestGrowsWithInput := func() {
+	// 2 x (0.25 GiB + 3 x 2 GB) = 12.5 GiB; no upper cap
+	r := evalRam(res.prepareFasta(), 2000 * MB)
+	test.isTrue(r > 11 * GiB)
+	test.isTrue(r < 12.5 * GiB)
+	test.isTrue(evalRam(res.fastaToTsv(), 20000 * MB) > 200 * GiB)
+}
