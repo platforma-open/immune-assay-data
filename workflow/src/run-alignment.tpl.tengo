@@ -1,8 +1,8 @@
 self := import("@platforma-sdk/workflow-tengo:tpl")
 exec := import("@platforma-sdk/workflow-tengo:exec")
 assets:= import("@platforma-sdk/workflow-tengo:assets")
-math := import("math")
 mmseqsSw := assets.importSoftware("@platforma-open/soedinglab.software-mmseqs2:main")
+mmseqsRes := import(":mmseqs-resources")
 
 self.defineOutputs("mmseqsOutput")
 
@@ -23,25 +23,21 @@ self.body(func(args) {
         maxSeqs = 1000000000
     }
 
-	baseMemGiB := 64
-	if !is_undefined(args.metaInputs.mem) {
-		baseMemGiB = args.metaInputs.mem
-	}
-	mem := string(int(math.max(64, baseMemGiB))) + "GiB"
-	cpu := 1
+	cpu := mmseqsRes.defaultCpu
 	if !is_undefined(args.metaInputs.cpu) {
 		cpu = args.metaInputs.cpu
 	}
 
 	mmseqs := exec.builder().
+		name("mmseqs-search").
 		software(mmseqsSw).
-		mem(mem).
-		cpu(cpu).
+		resources({ onCPU: { cpu: cpu, ram: mmseqsRes.ram(args.metaInputs.mem) } }).
 		arg("easy-search").
 		arg("assay.fasta").
 		arg("clones.fasta").
 		arg("results.tsv").
 		arg("tmp").
+		arg("--split-memory-limit").argExpr(mmseqsRes.splitMemoryLimit).
 		arg("--threads").arg(string(cpu)).
 		arg("--max-seqs").arg(string(maxSeqs)).
 		arg("--search-type").arg(mmseqsSearchType).
@@ -89,7 +85,7 @@ self.body(func(args) {
 	}
 
 	mmseqs = mmseqs.
-		addFile("clones.fasta", clonesFasta).
+		addFile("clones.fasta", clonesFasta, { tag: "targets" }).
 		addFile("assay.fasta", assayFasta).
 		saveFile("results.tsv").
 		run()
