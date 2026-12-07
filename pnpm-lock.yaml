@@ -187,9 +187,6 @@ importers:
       '@platforma-sdk/model':
         specifier: 'catalog:'
         version: 1.97.0
-      '@types/node':
-        specifier: '*'
-        version: 24.5.2
       typescript:
         specifier: '*'
         version: 5.9.3
@@ -203,9 +200,15 @@ importers:
       '@platforma-sdk/block-tools':
         specifier: 'catalog:'
         version: 2.16.17(@types/node@24.5.2)
+      '@types/node':
+        specifier: '*'
+        version: 24.5.2
       eslint:
         specifier: 'catalog:'
         version: 9.27.0
+      vitest:
+        specifier: 'catalog:'
+        version: 4.1.9(@types/node@24.5.2)(@vitest/coverage-istanbul@4.1.9)(vite@8.0.10(@types/node@24.5.2)(sass-embedded@1.89.0)(yaml@2.9.1))
 
   software/add-header:
     devDependencies:
