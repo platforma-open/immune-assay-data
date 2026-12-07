@@ -11,7 +11,7 @@ needInterceptMiB := 256 // Python interpreter and imports
 // Peak RAM bytes per input byte, for steps that load their whole input.
 prepareFastaBytesPerInputByte := 3 // polars read_csv of a TSV
 fastaToTsvBytesPerInputByte := 7   // FASTA read into a string, then into records
-xlsxToCsvBytesPerInputByte := 6    // openpyxl rows held in a list
+xlsxToCsvBytesPerInputByte := 6    // openpyxl read-only parse, rows streamed; upper bound
 
 // streaming is the request of a step that reads its input line by line.
 streaming := string(requestFloorGiB) + "GiB"
