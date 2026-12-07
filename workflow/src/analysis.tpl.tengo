@@ -145,7 +145,7 @@ prepareAssayFile := func(file, xsvType, sequenceColumnHeader) {
 runSequenceMatch := func(assayTsv, clonesTsv, mem, cpu) {
 	matchMem := "16GiB"
 	if !is_undefined(mem) {
-		matchMem = string(mem) + "GiB"
+		matchMem = string(int(mem)) + "GiB"
 	}
 	matchCpu := 1
 	if !is_undefined(cpu) {
@@ -192,8 +192,8 @@ self.body(func(args) {
 	similarityType := args.similarityType
 	lessSensitive := args.lessSensitive
 	maxSeqs := args.maxSeqs
-	mem := args.metaInputs.mem
-	cpu := args.metaInputs.cpu
+	mem := args.mem
+	cpu := args.cpu
 
 	// Filter columns to import based on user selection
 	columnsToImport := args.importColumns
