@@ -19,8 +19,8 @@ catalogs:
       specifier: 1.47.24
       version: 1.47.24
     '@milaboratories/pl-model-common':
-      specifier: 1.51.0
-      version: 1.51.0
+      specifier: 1.60.0
+      version: 1.60.0
     '@milaboratories/strings':
       specifier: 0.1.2
       version: 0.1.2
@@ -149,7 +149,7 @@ importers:
     dependencies:
       '@milaboratories/pl-model-common':
         specifier: 'catalog:'
-        version: 1.51.0
+        version: 1.60.0
       '@platforma-sdk/block-kind':
         specifier: 'catalog:'
         version: 1.1.0
@@ -1350,9 +1350,6 @@ packages:
 
   '@milaboratories/pl-model-backend@1.4.60':
     resolution: {integrity: sha512-Bum7ayCJgIf8PY0Ejgi/wcb8bVMJFuKoDm+K8vdwfpjZbKliDU5oCOP6ru1bEkHxPYtChZR4XCVUWukE13V0JA==}
-
-  '@milaboratories/pl-model-common@1.51.0':
-    resolution: {integrity: sha512-KowoSl3BTUo8N4yUYpFiIdi7JZmtGX2bm4roK9maeoGdB3Tb0SsfySsWgdDSGwWMvxHwQ6cp3DA2dkw1dFlmcg==}
 
   '@milaboratories/pl-model-common@1.54.0':
     resolution: {integrity: sha512-OdFfmQa0I1zBkGCQNyg+KhgXR1yVg9T2qymVAQWoO49RivDJiPygGayD/CmfAXZL3jbAoFesNguoLB6AVHrFDQ==}
@@ -8877,14 +8874,6 @@ snapshots:
     dependencies:
       '@milaboratories/pl-client': 3.28.4
       canonicalize: 2.1.0
-      zod: 3.25.76
-
-  '@milaboratories/pl-model-common@1.51.0':
-    dependencies:
-      '@milaboratories/helpers': 1.14.5
-      '@milaboratories/pl-error-like': 1.12.10
-      canonicalize: 2.1.0
-      es-toolkit: 1.41.0
       zod: 3.25.76
 
   '@milaboratories/pl-model-common@1.54.0':
