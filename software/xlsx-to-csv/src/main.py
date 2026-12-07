@@ -8,7 +8,7 @@ import sys
 from openpyxl import load_workbook
 
 
-def find_header_row(rows: list) -> int:
+def find_header_row(rows) -> int:
     """Find the header row index by looking for the first row where most cells are non-empty."""
     for i, row in enumerate(rows):
         non_empty = sum(1 for cell in row if cell is not None and str(cell).strip())
@@ -22,12 +22,15 @@ def xlsx_to_csv(input_file: str, output_file: str) -> None:
     wb = load_workbook(input_file, read_only=True, data_only=True)
     ws = wb[wb.sheetnames[0]]
 
-    rows = list(ws.iter_rows(values_only=True))
-    header_idx = find_header_row(rows)
+    # Two streaming passes, one row in memory at a time: rows of a wide sheet are
+    # padded to its full width, so holding them all can exceed the step's RAM.
+    header_idx = find_header_row(ws.iter_rows(values_only=True))
 
     with open(output_file, 'w', newline='') as f:
         writer = csv.writer(f)
-        for row in rows[header_idx:]:
+        for i, row in enumerate(ws.iter_rows(values_only=True)):
+            if i < header_idx:
+                continue
             writer.writerow(
                 ['' if cell is None else cell for cell in row]
             )

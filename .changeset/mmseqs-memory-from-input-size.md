@@ -3,9 +3,11 @@
 "@platforma-open/milaboratories.immune-assay-data.model": patch
 "@platforma-open/milaboratories.immune-assay-data.ui": patch
 "@platforma-open/milaboratories.immune-assay-data.workflow": patch
+"@platforma-open/milaboratories.immune-assay-data.xlsx-to-csv": patch
 ---
 
 - Alignment requests memory from the number of target sequences instead of a fixed 64 GiB; the Memory setting overrides it
 - Alignment uses 2 CPUs by default and caps MMseqs2's memory below the granted amount
 - File conversion and merge steps request memory from their input size, or 4 GiB, instead of a fixed 8 or 16 GiB
+- Excel import no longer runs out of memory on wide sheets
 - Small bug fixes and improvements
