@@ -1,18 +1,17 @@
 // Resource requests of the MMseqs2 easy-search step.
 
 exec := import("@platforma-sdk/workflow-tengo:exec")
+helperResources := import(":helper-resources")
 
 f := exec.formula
 
 // Memory from the size of the target (clones) FASTA:
 //     need    = needInterceptGiB + needBytesPerTarget x targets
-//     request = max(requestFloorGiB, requestNeedFactor x need)
+//     request = helperResources.request(need)
 // targets = FASTA bytes / fastaBytesPerTarget. The caller tags the target FASTA "targets".
 needInterceptGiB := 1       // GiB at zero targets
 needBytesPerTarget := 1181  // RAM bytes per target (1.1 GiB per 10^6 targets)
 fastaBytesPerTarget := 147  // FASTA bytes per target: 21-char key header, 122-aa VH, 80-column lines
-requestNeedFactor := 2
-requestFloorGiB := 4
 
 defaultCpu := 2
 
@@ -25,12 +24,10 @@ ram := func(memOverrideGiB) {
 	if !is_undefined(memOverrideGiB) {
 		return string(int(memOverrideGiB)) + "GiB"
 	}
-	return f.size("targets").
+	return helperResources.request(f.size("targets").
 		dividedBy(fastaBytesPerTarget).
 		times(needBytesPerTarget).
-		plus(f.gib(needInterceptGiB)).
-		times(requestNeedFactor).
-		atLeast(f.gib(requestFloorGiB))
+		plus(f.gib(needInterceptGiB)))
 }
 
 export {

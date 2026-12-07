@@ -16,18 +16,19 @@ xlsxToCsvBytesPerInputByte := 6    // openpyxl read-only parse, rows streamed; u
 // streaming is the request of a step that reads its input line by line.
 streaming := string(requestFloorGiB) + "GiB"
 
+// request turns a need formula into a request: max(requestFloorGiB, requestNeedFactor x need).
+request := func(need) {
+	return need.times(requestNeedFactor).atLeast(f.gib(requestFloorGiB))
+}
+
 // fromInput returns the request of a step that loads its whole input:
-//     need    = needInterceptMiB + bytesPerInputByte x input size
-//     request = max(requestFloorGiB, requestNeedFactor x need)
+//     need = needInterceptMiB + bytesPerInputByte x input size
 fromInput := func(bytesPerInputByte) {
-	return f.size().
-		times(bytesPerInputByte).
-		plus(f.mib(needInterceptMiB)).
-		times(requestNeedFactor).
-		atLeast(f.gib(requestFloorGiB))
+	return request(f.size().times(bytesPerInputByte).plus(f.mib(needInterceptMiB)))
 }
 
 export {
+	request: request,
 	streaming: streaming,
 	prepareFasta: func() { return fromInput(prepareFastaBytesPerInputByte) },
 	fastaToTsv: func() { return fromInput(fastaToTsvBytesPerInputByte) },

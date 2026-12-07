@@ -1,7 +1,6 @@
 // Unit tests for the MMseqs2 easy-search resource requests. Pure Tengo, no backend.
 // Run with `pl-tengo test` from workflow/.
 
-text := import("text")
 test := import("@platforma-sdk/workflow-tengo:test")
 exec := import("@platforma-sdk/workflow-tengo:exec")
 res := import(":mmseqs-resources")
@@ -49,7 +48,5 @@ TestMemoryOverride := func() {
 
 TestSplitMemoryLimitInMiB := func() {
 	// MiB of the grant, not base-10 GB: GB rounds down and loses up to 7 % per GiB
-	test.isTrue(text.contains(res.splitMemoryLimit, "int(system.ram.mib * 80 / 100)"))
-	test.isTrue(text.has_suffix(res.splitMemoryLimit, "}M"))
-	test.isFalse(text.contains(res.splitMemoryLimit, "system.ram.gb"))
+	test.isEqual("{int(system.ram.mib * 80 / 100)}M", res.splitMemoryLimit)
 }
