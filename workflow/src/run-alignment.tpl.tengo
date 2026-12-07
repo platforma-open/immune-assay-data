@@ -24,14 +24,14 @@ self.body(func(args) {
     }
 
 	cpu := mmseqsRes.defaultCpu
-	if !is_undefined(args.metaInputs.cpu) {
-		cpu = args.metaInputs.cpu
+	if !is_undefined(args.cpu) {
+		cpu = args.cpu
 	}
 
 	mmseqs := exec.builder().
 		name("mmseqs-search").
 		software(mmseqsSw).
-		resources({ onCPU: { cpu: cpu, ram: mmseqsRes.ram(args.metaInputs.mem) } }).
+		resources({ onCPU: { cpu: cpu, ram: mmseqsRes.ram(args.mem) } }).
 		arg("easy-search").
 		arg("assay.fasta").
 		arg("clones.fasta").
