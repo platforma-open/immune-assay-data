@@ -23,7 +23,7 @@ splitMemoryLimit := "{int(system.ram.mib * 80 / 100)}M"
 // ram returns the RAM request. The block's Memory setting (GiB) replaces the formula.
 ram := func(memOverrideGiB) {
 	if !is_undefined(memOverrideGiB) {
-		return string(memOverrideGiB) + "GiB"
+		return string(int(memOverrideGiB)) + "GiB"
 	}
 	return f.size("targets").
 		dividedBy(fastaBytesPerTarget).

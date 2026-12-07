@@ -32,9 +32,9 @@ TestRamFloor := func() {
 }
 
 TestRamTwiceNeed := func() {
-	// 10^7 VH targets: measured need 11.7 GiB; request 2 x (1 + 11.0) = 24 GiB
+	// 10^7 VH targets: measured need 11.8 GiB; request 2 x (1 + 11.0) = 24 GiB
 	r := evalRam(vhFasta(10000000))
-	test.isTrue(r >= 2 * 11.7 * GiB)
+	test.isTrue(r >= 2 * 11.8 * GiB)
 	test.isTrue(r < 24.1 * GiB)
 	// no upper cap: 10^8 targets about 222 GiB
 	test.isTrue(evalRam(vhFasta(100000000)) > 200 * GiB)
@@ -43,6 +43,8 @@ TestRamTwiceNeed := func() {
 TestMemoryOverride := func() {
 	test.isEqual("2GiB", res.ram(2))
 	test.isEqual("128GiB", res.ram(128))
+	// fractional value truncated to whole GiB
+	test.isEqual("2GiB", res.ram(2.5))
 }
 
 TestSplitMemoryLimitInMiB := func() {
