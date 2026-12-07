@@ -16,14 +16,14 @@ packages:
 
 catalog:
   # SDK packages - EXACT VERSIONS (no ^ or ~)
-  "@milaboratories/ts-builder": 1.7.2
-  "@milaboratories/ts-configs": 1.4.0
-  "@platforma-sdk/workflow-tengo": 6.17.1
+  "@milaboratories/ts-builder": 1.9.0
+  "@milaboratories/ts-configs": 1.4.1
+  "@platforma-sdk/workflow-tengo": 6.25.0
   "@platforma-sdk/model": 1.97.0
   "@platforma-sdk/ui-vue": 1.97.0
-  "@platforma-sdk/tengo-builder": 4.1.13
-  "@platforma-sdk/package-builder": 3.16.1
-  "@platforma-sdk/block-tools": 2.16.17
+  "@platforma-sdk/tengo-builder": 4.1.35
+  "@platforma-sdk/package-builder": 3.18.1
+  "@platforma-sdk/block-tools": 2.24.1
   "@platforma-sdk/test": 1.97.3
   "@milaboratories/helpers": 1.14.7
   "@milaboratories/multi-sequence-alignment": 1.47.24
@@ -45,6 +45,6 @@ catalog:
   "@biowasm/aioli": ~3.2.1
   "sass-embedded": ^1.77.8
   shx: ~0.4.0
-  "@platforma-sdk/block-kind": 1.1.0
+  "@platforma-sdk/block-kind": 1.1.1
   "@milaboratories/pl-model-common": 1.60.0
   "es-toolkit": 1.41.0
