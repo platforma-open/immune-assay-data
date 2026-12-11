@@ -1,0 +1,36 @@
+// RAM requests of the helper (non-MMseqs2) steps.
+
+exec := import("@platforma-sdk/workflow-tengo:exec")
+
+f := exec.formula
+
+requestFloorGiB := 4
+requestNeedFactor := 2
+needInterceptMiB := 256 // Python interpreter and imports
+
+// Peak RAM bytes per input byte, for steps that load their whole input.
+prepareFastaBytesPerInputByte := 3 // polars read_csv of a TSV
+fastaToTsvBytesPerInputByte := 7   // FASTA read into a string, then into records
+xlsxToCsvBytesPerInputByte := 6    // openpyxl read-only parse, rows streamed; upper bound
+
+// streaming is the request of a step that reads its input line by line.
+streaming := string(requestFloorGiB) + "GiB"
+
+// request turns a need formula into a request: max(requestFloorGiB, requestNeedFactor x need).
+request := func(need) {
+	return need.times(requestNeedFactor).atLeast(f.gib(requestFloorGiB))
+}
+
+// fromInput returns the request of a step that loads its whole input:
+//     need = needInterceptMiB + bytesPerInputByte x input size
+fromInput := func(bytesPerInputByte) {
+	return request(f.size().times(bytesPerInputByte).plus(f.mib(needInterceptMiB)))
+}
+
+export {
+	request: request,
+	streaming: streaming,
+	prepareFasta: func() { return fromInput(prepareFastaBytesPerInputByte) },
+	fastaToTsv: func() { return fromInput(fastaToTsvBytesPerInputByte) },
+	xlsxToCsv: func() { return fromInput(xlsxToCsvBytesPerInputByte) }
+}
