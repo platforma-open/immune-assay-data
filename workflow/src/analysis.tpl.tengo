@@ -412,13 +412,18 @@ self.body(func(args) {
 		pt.col("bits").cast("Float64").alias("bits")
 	)
 
+	// Best hit per clone: lowest e-value, then highest bit score. Equal hits are
+	// ordered by identity, then query id, so the pick does not depend on the row
+	// order of the MMseqs2 output (which varies with thread count).
 	cols := []
 	for _, col in ["bits", "evalue", "query", "pident", "alnlen", "mismatch",
 	"gapopen", "qstart", "qend", "tstart", "tend"] {
 		cols = append(cols,
 			pt.col(col).maxBy(
 				pt.col("evalue").multiply(-1),
-				pt.col("bits")
+				pt.col("bits"),
+				pt.col("pident"),
+				pt.col("query")
 			).alias(col)
 		)
 	}
