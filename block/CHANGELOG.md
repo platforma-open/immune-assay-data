@@ -1,5 +1,12 @@
 # @platforma-open/milaboratories.immune-assay-data
 
+## 1.18.0
+
+### Patch Changes
+
+- 0114d4c: Declare `applyParams`, so template params land on a configured block without touching its view state, resources or a local assay file the params do not carry. A block created from params gets the same data as before.
+- a4e21b4: Update the SDK to 1.97.
+
 ## 1.17.3
 
 ### Patch Changes

@@ -1,5 +1,14 @@
 # @platforma-open/milaboratories.immune-assay-data.ui
 
+## 1.18.0
+
+### Patch Changes
+
+- a4e21b4: Update the SDK to 1.97.
+- Updated dependencies [0114d4c]
+- Updated dependencies [a4e21b4]
+  - @platforma-open/milaboratories.immune-assay-data.model@1.18.0
+
 ## 1.17.3
 
 ### Patch Changes
