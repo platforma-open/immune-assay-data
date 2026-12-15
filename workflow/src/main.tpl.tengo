@@ -176,7 +176,7 @@ wf.body(func(args) {
 	clonesTsv := prepareClonesTsv(args, filterColumn)
 
 	// Convert clones TSV to FASTA and check if empty
-	clonesFastaRun := exec.builder().
+	clonesFastaRun := helperRes.retryOnOom(exec.builder()).
 		name("clones-to-fasta").
 		software(prepareFastaSw).
 		resources({ onCPU: { cpu: 1, ram: helperRes.prepareFasta() } }).

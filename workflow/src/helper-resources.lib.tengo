@@ -1,11 +1,22 @@
-// RAM requests of the helper (non-MMseqs2) steps.
+// RAM requests of the helper (non-MMseqs2) steps, and the OOM retry shared with MMseqs2.
+//
+// Where the backend retries an OOM on the steps' queue, the first request is 1.4 x need and an
+// OOM retries with 2x, then 4x that (oomRetry). Elsewhere a step keeps 2 x need and does not
+// retry: there oomRetry() starts at its last retry, 4x the request.
 
 exec := import("@platforma-sdk/workflow-tengo:exec")
+limits := import("@platforma-sdk/workflow-tengo:exec.limits")
 
 f := exec.formula
 
 requestFloorGiB := 4
 requestNeedFactor := 2
+retryNeedFactor := 1.4
+
+// The sized steps run on the default queue.
+queue := "heavy"
+
+
 // Request of a helper step on a backend that cannot report input sizes: the largest
 // fixed request these steps made before the formulas.
 helperFallback := "16GiB"
@@ -19,22 +30,52 @@ xlsxToCsvBytesPerInputByte := 6    // openpyxl read-only parse, rows streamed; u
 // streaming is the request of a step that reads its input line by line.
 streaming := string(requestFloorGiB) + "GiB"
 
-// request turns a need formula into a request: max(requestFloorGiB, requestNeedFactor x need).
-request := func(need) {
-	return need.times(requestNeedFactor).atLeast(f.gib(requestFloorGiB))
+// request turns a need formula into a request: max(requestFloorGiB, requestNeedFactor x need),
+// retryNeedFactor where retry is true.
+request := func(need, retry) {
+	return need.times(retry ? retryNeedFactor : requestNeedFactor).atLeast(f.gib(requestFloorGiB))
 }
 
 // fromInput returns the request of a step that loads its whole input:
 //     need = needInterceptMiB + bytesPerInputByte x input size
-fromInput := func(bytesPerInputByte) {
-	return request(f.size().times(bytesPerInputByte).plus(f.mib(needInterceptMiB))).
+fromInput := func(bytesPerInputByte, retry) {
+	return request(f.size().times(bytesPerInputByte).plus(f.mib(needInterceptMiB)), retry).
 		staticFallback(helperFallback)
 }
 
+// forBackend returns the requests and the OOM retry of the sized steps on a backend:
+// canRetry(queue) is true where the backend retries an OOM on that queue. It is asked once, so a
+// step gets the smaller request exactly when it also gets oomRetry().
+//
+//   request(need)         request above, with that answer (mmseqs-resources uses it)
+//   prepareFasta(), fastaToTsv(), xlsxToCsv()
+//   retryOnOom(builder)   calls builder.oomRetry() where the backend retries
+forBackend := func(canRetry) {
+	retry := canRetry(queue) == true
+	return {
+		request: func(need) { return request(need, retry) },
+		prepareFasta: func() { return fromInput(prepareFastaBytesPerInputByte, retry) },
+		fastaToTsv: func() { return fromInput(fastaToTsvBytesPerInputByte, retry) },
+		xlsxToCsv: func() { return fromInput(xlsxToCsvBytesPerInputByte, retry) },
+		retryOnOom: func(builder) {
+			if retry {
+				builder.oomRetry()
+			}
+			return builder
+		}
+	}
+}
+
+// _backend is forBackend for the backend the workflow runs on.
+_backend := func() {
+	return forBackend(limits.oomFallbacksSupported)
+}
+
 export {
-	request: request,
+	forBackend: forBackend,
 	streaming: streaming,
-	prepareFasta: func() { return fromInput(prepareFastaBytesPerInputByte) },
-	fastaToTsv: func() { return fromInput(fastaToTsvBytesPerInputByte) },
-	xlsxToCsv: func() { return fromInput(xlsxToCsvBytesPerInputByte) }
+	prepareFasta: func() { return _backend().prepareFasta() },
+	fastaToTsv: func() { return _backend().fastaToTsv() },
+	xlsxToCsv: func() { return _backend().xlsxToCsv() },
+	retryOnOom: func(builder) { return _backend().retryOnOom(builder) }
 }
