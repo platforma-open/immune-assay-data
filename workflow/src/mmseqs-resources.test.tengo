@@ -9,16 +9,22 @@ f := exec.formula
 
 GiB := 1073741824
 
-// Evaluate the RAM formula against a target FASTA of sizeBytes, with the Memory setting (GiB).
-evalRamWith := func(memSettingGiB, sizeBytes, ...retry) {
+// A backend without OOM retry
+noRetry := res.forBackend(func(queue) { return false })
+
+// Evaluate a RAM formula against a target FASTA of sizeBytes.
+evalFormula := func(formula, sizeBytes) {
 	fileName := "clones.fasta"
-	resolved := f.resolveAst(res.ram(memSettingGiB, len(retry) > 0 ? retry[0] : false), { targets: [fileName] }, [fileName])
+	resolved := f.resolveAst(formula, { targets: [fileName] }, [fileName])
 	resolver := {
 		size: func(files) { return sizeBytes },
 		lineCount: func(files) { return 0 }
 	}
 	return f.evaluateResource(resolved, resolver, "test")
 }
+
+// Evaluate the RAM request without retry, with the Memory setting (GiB).
+evalRamWith := func(memSettingGiB, sizeBytes) { return evalFormula(noRetry.ram(memSettingGiB), sizeBytes) }
 
 evalRam := func(sizeBytes) { return evalRamWith(undefined, sizeBytes) }
 
@@ -52,9 +58,9 @@ TestMemorySettingIsAMinimum := func() {
 }
 
 TestStaticFallback := func() {
-	test.isEqual("65536MiB", f.fallbackOf(res.ram(undefined, false)))
-	test.isEqual("65536MiB", f.fallbackOf(res.ram(8, false)))
-	test.isEqual("131072MiB", f.fallbackOf(res.ram(128, false)))
+	test.isEqual("65536MiB", f.fallbackOf(noRetry.ram(undefined)))
+	test.isEqual("65536MiB", f.fallbackOf(noRetry.ram(8)))
+	test.isEqual("131072MiB", f.fallbackOf(noRetry.ram(128)))
 }
 
 TestSplitMemoryLimitInMiB := func() {
@@ -62,15 +68,37 @@ TestSplitMemoryLimitInMiB := func() {
 	test.isEqual("{int(system.ram.mib * 80 / 100)}M", res.splitMemoryLimit)
 }
 
-TestRetry := func() {
-	// where the backend retries an OOM the first request is 1.4 x need; the floor stays 4 GiB
-	test.isEqual(4 * GiB, evalRamWith(undefined, 0, true))
+// _fakeBuilder records the oomRetry() calls a step makes.
+_fakeBuilder := func() {
+	b := { calls: 0 }
+	b.oomRetry = func() { b.calls += 1; return b }
+	return b
+}
+
+TestBackendWithoutRetry := func() {
+	asked := []
+	backend := res.forBackend(func(queue) { asked = append(asked, queue); return false })
+	test.isEqual(["heavy"], asked)
+	// 10^7 VH targets: 2 x (1 + 11.0) = 24 GiB
+	r := evalFormula(backend.ram(undefined), vhFasta(10000000))
+	test.isTrue(r >= 2 * 11.8 * GiB && r < 24.1 * GiB)
+	// the step does not retry; retryOnOom returns the builder
+	test.isEqual(0, backend.retryOnOom(_fakeBuilder()).calls)
+}
+
+TestBackendWithRetry := func() {
+	asked := []
+	backend := res.forBackend(func(queue) { asked = append(asked, queue); return true })
+	test.isEqual(["heavy"], asked)
+	// 1.4 x need; the floor stays 4 GiB
+	test.isEqual(4 * GiB, evalFormula(backend.ram(undefined), 0))
 	// 10^7 VH targets: 1.4 x (1 + 11.0) = 16.8 GiB (measured need 11.8 GiB)
-	r := evalRamWith(undefined, vhFasta(10000000), true)
-	test.isTrue(r >= 1.4 * 11.8 * GiB)
-	test.isTrue(r < 16.9 * GiB)
+	r := evalFormula(backend.ram(undefined), vhFasta(10000000))
+	test.isTrue(r >= 1.4 * 11.8 * GiB && r < 16.9 * GiB)
 	// the Memory setting is still a minimum, not lowered
-	test.isEqual(128 * GiB, evalRamWith(128, vhFasta(1000000), true))
+	test.isEqual(128 * GiB, evalFormula(backend.ram(128), vhFasta(1000000)))
 	// the static fallback is unchanged
-	test.isEqual("65536MiB", f.fallbackOf(res.ram(undefined, true)))
+	test.isEqual("65536MiB", f.fallbackOf(backend.ram(undefined)))
+	// the step retries; retryOnOom returns the builder
+	test.isEqual(1, backend.retryOnOom(_fakeBuilder()).calls)
 }

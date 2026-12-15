@@ -1,13 +1,14 @@
 // Resource requests of the MMseqs2 easy-search step.
 
 exec := import("@platforma-sdk/workflow-tengo:exec")
+limits := import("@platforma-sdk/workflow-tengo:exec.limits")
 helperResources := import(":helper-resources")
 
 f := exec.formula
 
 // Memory from the size of the target (clones) FASTA:
 //     need    = needInterceptGiB + needBytesPerTarget x targets
-//     request = helperResources.request(need)
+//     request = helperResources.forBackend(...).request(need)
 // targets = FASTA bytes / fastaBytesPerTarget. The caller tags the target FASTA "targets".
 needInterceptGiB := 1       // GiB at zero targets
 needBytesPerTarget := 1181  // RAM bytes per target (1.1 GiB per 10^6 targets)
@@ -23,28 +24,44 @@ splitMemoryLimit := "{int(system.ram.mib * 80 / 100)}M"
 // made before the formula.
 fallbackGiB := 64
 
-// ram returns the RAM request. The block's Memory setting (GiB), when set, is a minimum:
-// the request is the larger of the formula and the setting. The static fallback is the
-// larger of fallbackGiB and the setting. retry, for tests, replaces helperResources.retries().
-ram := func(memSettingGiB, ...retry) {
-	request := helperResources.request(f.size("targets").
-		dividedBy(fastaBytesPerTarget).
-		times(needBytesPerTarget).
-		plus(f.gib(needInterceptGiB)), retry...)
-	fallbackMiB := fallbackGiB * 1024
-	if !is_undefined(memSettingGiB) {
-		settingMiB := int(memSettingGiB * 1024)
-		request = request.atLeast(f.mib(settingMiB))
-		if settingMiB > fallbackMiB {
-			fallbackMiB = settingMiB
-		}
+// forBackend returns the request and the OOM retry of the step on a backend: canRetry(queue)
+// is true where the backend retries an OOM on that queue (helperResources.forBackend).
+//
+//   ram(memSettingGiB)    the RAM request. The block's Memory setting (GiB), when set, is a
+//                         minimum: the request is the larger of the formula and the setting.
+//                         The static fallback is the larger of fallbackGiB and the setting.
+//   retryOnOom(builder)   calls builder.oomRetry() where the backend retries
+forBackend := func(canRetry) {
+	helper := helperResources.forBackend(canRetry)
+	return {
+		ram: func(memSettingGiB) {
+			request := helper.request(f.size("targets").
+				dividedBy(fastaBytesPerTarget).
+				times(needBytesPerTarget).
+				plus(f.gib(needInterceptGiB)))
+			fallbackMiB := fallbackGiB * 1024
+			if !is_undefined(memSettingGiB) {
+				settingMiB := int(memSettingGiB * 1024)
+				request = request.atLeast(f.mib(settingMiB))
+				if settingMiB > fallbackMiB {
+					fallbackMiB = settingMiB
+				}
+			}
+			return request.staticFallback(string(fallbackMiB) + "MiB")
+		},
+		retryOnOom: helper.retryOnOom
 	}
-	return request.staticFallback(string(fallbackMiB) + "MiB")
+}
+
+// _backend is forBackend for the backend the workflow runs on.
+_backend := func() {
+	return forBackend(limits.oomFallbacksSupported)
 }
 
 export {
-	ram: ram,
-	retryOnOom: helperResources.retryOnOom,
+	forBackend: forBackend,
+	ram: func(memSettingGiB) { return _backend().ram(memSettingGiB) },
+	retryOnOom: func(builder) { return _backend().retryOnOom(builder) },
 	defaultCpu: defaultCpu,
 	splitMemoryLimit: splitMemoryLimit
 }

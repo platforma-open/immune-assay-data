@@ -5,6 +5,9 @@ test := import("@platforma-sdk/workflow-tengo:test")
 exec := import("@platforma-sdk/workflow-tengo:exec")
 res := import(":helper-resources")
 
+// A backend without OOM retry
+noRetry := res.forBackend(func(queue) { return false })
+
 f := exec.formula
 
 GiB := 1073741824
@@ -26,34 +29,56 @@ TestStreamingIsFloor := func() {
 }
 
 TestFloorForSmallInputs := func() {
-	test.isEqual(4 * GiB, evalRam(res.prepareFasta(false), 0))
-	test.isEqual(4 * GiB, evalRam(res.fastaToTsv(false), 100 * MB))
-	test.isEqual(4 * GiB, evalRam(res.xlsxToCsv(false), 100 * MB))
+	test.isEqual(4 * GiB, evalRam(noRetry.prepareFasta(), 0))
+	test.isEqual(4 * GiB, evalRam(noRetry.fastaToTsv(), 100 * MB))
+	test.isEqual(4 * GiB, evalRam(noRetry.xlsxToCsv(), 100 * MB))
 }
 
 TestTwiceMeasuredNeed := func() {
 	// Measured peaks (polars 1.33.1, openpyxl 3.1.5): 1.26 GiB for a 433 MB wide TSV,
 	// 0.88 GiB for a 145 MB FASTA, 64 MiB for a 6.5 MB xlsx
-	test.isTrue(evalRam(res.prepareFasta(false), 433 * MB) >= 2 * 1.26 * GiB)
-	test.isTrue(evalRam(res.fastaToTsv(false), 145 * MB) >= 2 * 0.88 * GiB)
-	test.isTrue(evalRam(res.xlsxToCsv(false), 6516 * 1024) >= 2 * 0.0625 * GiB)
+	test.isTrue(evalRam(noRetry.prepareFasta(), 433 * MB) >= 2 * 1.26 * GiB)
+	test.isTrue(evalRam(noRetry.fastaToTsv(), 145 * MB) >= 2 * 0.88 * GiB)
+	test.isTrue(evalRam(noRetry.xlsxToCsv(), 6516 * 1024) >= 2 * 0.0625 * GiB)
 }
 
 TestGrowsWithInput := func() {
 	// 2 x (0.25 GiB + 3 x 2 GB) = 12.5 GiB; no upper cap
-	r := evalRam(res.prepareFasta(false), 2000 * MB)
+	r := evalRam(noRetry.prepareFasta(), 2000 * MB)
 	test.isTrue(r > 11 * GiB)
 	test.isTrue(r < 12.5 * GiB)
-	test.isTrue(evalRam(res.fastaToTsv(false), 20000 * MB) > 200 * GiB)
+	test.isTrue(evalRam(noRetry.fastaToTsv(), 20000 * MB) > 200 * GiB)
 }
 
-TestRetry := func() {
-	// where the backend retries an OOM the first request is 1.4 x need; the floor stays 4 GiB
-	test.isEqual(4 * GiB, evalRam(res.prepareFasta(true), 0))
-	// 1.4 x (0.25 GiB + 3 x 2 GB) = 8.2 GiB (11.7 without retries)
-	r := evalRam(res.prepareFasta(true), 2000 * MB)
-	test.isTrue(r > 8 * GiB)
-	test.isTrue(r < 8.5 * GiB)
+// _fakeBuilder records the oomRetry() calls a step makes.
+_fakeBuilder := func() {
+	b := { calls: 0 }
+	b.oomRetry = func() { b.calls += 1; return b }
+	return b
+}
+
+TestBackendWithoutRetry := func() {
+	asked := []
+	backend := res.forBackend(func(queue) { asked = append(asked, queue); return false })
+	test.isEqual(["heavy"], asked)
+	// 2 x (0.25 GiB + 3 x 2 GB) = 11.7 GiB
+	r := evalRam(backend.prepareFasta(), 2000 * MB)
+	test.isTrue(r > 11 * GiB && r < 12.5 * GiB)
+	// the step does not retry; retryOnOom returns the builder
+	test.isEqual(0, backend.retryOnOom(_fakeBuilder()).calls)
+}
+
+TestBackendWithRetry := func() {
+	asked := []
+	backend := res.forBackend(func(queue) { asked = append(asked, queue); return true })
+	test.isEqual(["heavy"], asked)
+	// 1.4 x need; the floor stays 4 GiB
+	test.isEqual(4 * GiB, evalRam(backend.prepareFasta(), 0))
+	// 1.4 x (0.25 GiB + 3 x 2 GB) = 8.2 GiB
+	r := evalRam(backend.prepareFasta(), 2000 * MB)
+	test.isTrue(r > 8 * GiB && r < 8.5 * GiB)
 	// the static fallback is unchanged
-	test.isEqual("16GiB", f.fallbackOf(res.fastaToTsv(true)))
+	test.isEqual("16GiB", f.fallbackOf(backend.fastaToTsv()))
+	// the step retries; retryOnOom returns the builder
+	test.isEqual(1, backend.retryOnOom(_fakeBuilder()).calls)
 }
