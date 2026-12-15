@@ -10,9 +10,9 @@ f := exec.formula
 GiB := 1073741824
 
 // Evaluate the RAM formula against a target FASTA of sizeBytes, with the Memory setting (GiB).
-evalRamWith := func(memSettingGiB, sizeBytes) {
+evalRamWith := func(memSettingGiB, sizeBytes, ...retry) {
 	fileName := "clones.fasta"
-	resolved := f.resolveAst(res.ram(memSettingGiB), { targets: [fileName] }, [fileName])
+	resolved := f.resolveAst(res.ram(memSettingGiB, len(retry) > 0 ? retry[0] : false), { targets: [fileName] }, [fileName])
 	resolver := {
 		size: func(files) { return sizeBytes },
 		lineCount: func(files) { return 0 }
@@ -52,12 +52,25 @@ TestMemorySettingIsAMinimum := func() {
 }
 
 TestStaticFallback := func() {
-	test.isEqual("65536MiB", f.fallbackOf(res.ram(undefined)))
-	test.isEqual("65536MiB", f.fallbackOf(res.ram(8)))
-	test.isEqual("131072MiB", f.fallbackOf(res.ram(128)))
+	test.isEqual("65536MiB", f.fallbackOf(res.ram(undefined, false)))
+	test.isEqual("65536MiB", f.fallbackOf(res.ram(8, false)))
+	test.isEqual("131072MiB", f.fallbackOf(res.ram(128, false)))
 }
 
 TestSplitMemoryLimitInMiB := func() {
 	// MiB of the grant, not base-10 GB: GB rounds down and loses up to 7 % per GiB
 	test.isEqual("{int(system.ram.mib * 80 / 100)}M", res.splitMemoryLimit)
+}
+
+TestRetry := func() {
+	// where the backend retries an OOM the first request is 1.4 x need; the floor stays 4 GiB
+	test.isEqual(4 * GiB, evalRamWith(undefined, 0, true))
+	// 10^7 VH targets: 1.4 x (1 + 11.0) = 16.8 GiB (measured need 11.8 GiB)
+	r := evalRamWith(undefined, vhFasta(10000000), true)
+	test.isTrue(r >= 1.4 * 11.8 * GiB)
+	test.isTrue(r < 16.9 * GiB)
+	// the Memory setting is still a minimum, not lowered
+	test.isEqual(128 * GiB, evalRamWith(128, vhFasta(1000000), true))
+	// the static fallback is unchanged
+	test.isEqual("65536MiB", f.fallbackOf(res.ram(undefined, true)))
 }

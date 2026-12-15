@@ -1,11 +1,33 @@
-// RAM requests of the helper (non-MMseqs2) steps.
+// RAM requests of the helper (non-MMseqs2) steps, and the OOM retry shared with MMseqs2.
+//
+// Where the backend retries an OOM on the steps' queue, the first request is 1.4 x need and an
+// OOM retries with 2x, then 4x that (oomRetry). Elsewhere a step keeps 2 x need and does not
+// retry: there oomRetry() starts at its last retry, 4x the request.
 
 exec := import("@platforma-sdk/workflow-tengo:exec")
+limits := import("@platforma-sdk/workflow-tengo:exec.limits")
 
 f := exec.formula
 
 requestFloorGiB := 4
 requestNeedFactor := 2
+retryNeedFactor := 1.4
+
+// The sized steps run on the default queue.
+queue := "heavy"
+
+// retries returns true where the backend retries an OOM on the steps' queue.
+retries := func() {
+	return limits.oomFallbacksSupported(queue)
+}
+
+// retryOnOom makes a step sized by request() retry an OOM where retries() holds.
+retryOnOom := func(builder) {
+	if retries() {
+		builder.oomRetry()
+	}
+	return builder
+}
 // Request of a helper step on a backend that cannot report input sizes: the largest
 // fixed request these steps made before the formulas.
 helperFallback := "16GiB"
@@ -19,22 +41,25 @@ xlsxToCsvBytesPerInputByte := 6    // openpyxl read-only parse, rows streamed; u
 // streaming is the request of a step that reads its input line by line.
 streaming := string(requestFloorGiB) + "GiB"
 
-// request turns a need formula into a request: max(requestFloorGiB, requestNeedFactor x need).
-request := func(need) {
-	return need.times(requestNeedFactor).atLeast(f.gib(requestFloorGiB))
+// request turns a need formula into a request: max(requestFloorGiB, requestNeedFactor x need),
+// retryNeedFactor where the backend retries an OOM. retry, for tests, replaces retries().
+request := func(need, ...retry) {
+	retrying := len(retry) > 0 ? retry[0] : retries()
+	return need.times(retrying ? retryNeedFactor : requestNeedFactor).atLeast(f.gib(requestFloorGiB))
 }
 
 // fromInput returns the request of a step that loads its whole input:
 //     need = needInterceptMiB + bytesPerInputByte x input size
-fromInput := func(bytesPerInputByte) {
-	return request(f.size().times(bytesPerInputByte).plus(f.mib(needInterceptMiB))).
+fromInput := func(bytesPerInputByte, retry) {
+	return request(f.size().times(bytesPerInputByte).plus(f.mib(needInterceptMiB)), retry...).
 		staticFallback(helperFallback)
 }
 
 export {
 	request: request,
+	retryOnOom: retryOnOom,
 	streaming: streaming,
-	prepareFasta: func() { return fromInput(prepareFastaBytesPerInputByte) },
-	fastaToTsv: func() { return fromInput(fastaToTsvBytesPerInputByte) },
-	xlsxToCsv: func() { return fromInput(xlsxToCsvBytesPerInputByte) }
+	prepareFasta: func(...retry) { return fromInput(prepareFastaBytesPerInputByte, retry) },
+	fastaToTsv: func(...retry) { return fromInput(fastaToTsvBytesPerInputByte, retry) },
+	xlsxToCsv: func(...retry) { return fromInput(xlsxToCsvBytesPerInputByte, retry) }
 }

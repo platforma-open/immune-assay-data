@@ -25,12 +25,12 @@ fallbackGiB := 64
 
 // ram returns the RAM request. The block's Memory setting (GiB), when set, is a minimum:
 // the request is the larger of the formula and the setting. The static fallback is the
-// larger of fallbackGiB and the setting.
-ram := func(memSettingGiB) {
+// larger of fallbackGiB and the setting. retry, for tests, replaces helperResources.retries().
+ram := func(memSettingGiB, ...retry) {
 	request := helperResources.request(f.size("targets").
 		dividedBy(fastaBytesPerTarget).
 		times(needBytesPerTarget).
-		plus(f.gib(needInterceptGiB)))
+		plus(f.gib(needInterceptGiB)), retry...)
 	fallbackMiB := fallbackGiB * 1024
 	if !is_undefined(memSettingGiB) {
 		settingMiB := int(memSettingGiB * 1024)
@@ -44,6 +44,7 @@ ram := func(memSettingGiB) {
 
 export {
 	ram: ram,
+	retryOnOom: helperResources.retryOnOom,
 	defaultCpu: defaultCpu,
 	splitMemoryLimit: splitMemoryLimit
 }

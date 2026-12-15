@@ -28,7 +28,7 @@ self.body(func(args) {
 		cpu = args.cpu
 	}
 
-	mmseqs := exec.builder().
+	mmseqs := mmseqsRes.retryOnOom(exec.builder()).
 		name("mmseqs-search").
 		software(mmseqsSw).
 		resources({ onCPU: { cpu: cpu, ram: mmseqsRes.ram(args.mem) } }).

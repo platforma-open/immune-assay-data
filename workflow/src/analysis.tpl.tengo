@@ -24,7 +24,7 @@ getUniqueValuesTpl := assets.importTemplate(":get-unique-values")
  * @return csv file run result
  */
  runXlsxToCsv := func(fileXlsx) {
-	e := exec.builder().
+	e := helperRes.retryOnOom(exec.builder()).
 		name("xlsx-to-csv").
 		software(xlsxToCsvSw).
 		resources({ onCPU: { cpu: 1, ram: helperRes.xlsxToCsv() } }).
@@ -41,7 +41,7 @@ getUniqueValuesTpl := assets.importTemplate(":get-unique-values")
  * @return tsv file run result
  */
 runFastaToTsv := func(fileFasta) {
-	e := exec.builder().
+	e := helperRes.retryOnOom(exec.builder()).
 		name("fasta-to-tsv").
 		software(fastaToTsvSw).
 		resources({ onCPU: { cpu: 1, ram: helperRes.fastaToTsv() } }).
@@ -60,7 +60,7 @@ runFastaToTsv := func(fileFasta) {
  * @return fasta file run result
  */
 runTsvToFasta := func(fileTsv, idCol, seqCol) {
-	e := exec.builder().
+	e := helperRes.retryOnOom(exec.builder()).
 		name("assay-tsv-to-fasta").
 		software(prepareFastaSw).
 		resources({ onCPU: { cpu: 1, ram: helperRes.prepareFasta() } }).
