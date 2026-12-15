@@ -140,6 +140,8 @@ export const platforma = BlockModelV3.create({ dataModel: blockDataModel, kind }
 
   .templateParams(deriveTemplateParams)
 
+  .applyParams(applyParams)
+
   .prerunArgs((data): BlockPrerunArgs => ({
     fileHandle: data.fileHandle,
   }))

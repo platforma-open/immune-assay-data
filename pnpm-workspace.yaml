@@ -46,7 +46,7 @@ catalog:
   "sass-embedded": ^1.77.8
   shx: ~0.4.0
   "@platforma-sdk/block-kind": 1.1.1
-  "@milaboratories/pl-model-common": 1.51.0
+  "@milaboratories/pl-model-common": 1.60.0
   "es-toolkit": 1.41.0
   cross-env: ~10.1.0
 minimumReleaseAgeExclude:
