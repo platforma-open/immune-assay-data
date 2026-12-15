@@ -9,16 +9,20 @@ f := exec.formula
 
 GiB := 1073741824
 
-// Evaluate the RAM formula against a target FASTA of sizeBytes, with the Memory setting (GiB).
-evalRamWith := func(memSettingGiB, sizeBytes) {
+// Evaluate the RAM formula against a target FASTA of sizeBytes, with the Memory setting (GiB),
+// search type and -k value.
+evalRamMode := func(memSettingGiB, searchType, kmerSize, sizeBytes) {
 	fileName := "clones.fasta"
-	resolved := f.resolveAst(res.ram(memSettingGiB), { targets: [fileName] }, [fileName])
+	resolved := f.resolveAst(res.ram(memSettingGiB, searchType, kmerSize), { targets: [fileName] }, [fileName])
 	resolver := {
 		size: func(files) { return sizeBytes },
 		lineCount: func(files) { return 0 }
 	}
 	return f.evaluateResource(resolved, resolver, "test")
 }
+
+// Default amino acid search, MMseqs2 picks k.
+evalRamWith := func(memSettingGiB, sizeBytes) { return evalRamMode(memSettingGiB, "1", undefined, sizeBytes) }
 
 evalRam := func(sizeBytes) { return evalRamWith(undefined, sizeBytes) }
 
@@ -52,9 +56,37 @@ TestMemorySettingIsAMinimum := func() {
 }
 
 TestStaticFallback := func() {
-	test.isEqual("65536MiB", f.fallbackOf(res.ram(undefined)))
-	test.isEqual("65536MiB", f.fallbackOf(res.ram(8)))
-	test.isEqual("131072MiB", f.fallbackOf(res.ram(128)))
+	test.isEqual("65536MiB", f.fallbackOf(res.ram(undefined, "1", undefined)))
+	test.isEqual("65536MiB", f.fallbackOf(res.ram(8, "1", "7")))
+	test.isEqual("131072MiB", f.fallbackOf(res.ram(128, "3", undefined)))
+}
+
+TestInterceptFromKmerTable := func() {
+	// protein index at k = 7 (Fast mode): 10 GiB, whatever the search type over it
+	for st in ["1", "2", "4"] {
+		test.isEqual(10, res.interceptGiB(st, "7"))
+		test.isEqual(1, res.interceptGiB(st, undefined))
+		// short peptides: k = 5
+		test.isEqual(1, res.interceptGiB(st, "5"))
+	}
+	// nucleotide index: automatic k (15) 9 GiB, k = 7 small
+	test.isEqual(9, res.interceptGiB("3", undefined))
+	test.isEqual(1, res.interceptGiB("3", "7"))
+}
+
+TestRamFixedKmerTable := func() {
+	// tiny input: 2 x 10 GiB for Fast mode, its split limit 16G above the 11.5G MMseqs2 needs
+	r := evalRamMode(undefined, "4", "7", vhFasta(1000))
+	test.isTrue(r >= 20 * GiB && r < 20.1 * GiB)
+	test.isTrue(evalRamMode(undefined, "1", "7", vhFasta(1000)) * 80 / 100 > 11.5 * GiB)
+	// nucleotide, automatic k: 2 x 9 GiB, split limit 14.4G above 9.25G
+	test.isTrue(evalRamMode(undefined, "3", undefined, vhFasta(1000)) >= 18 * GiB)
+	test.isTrue(evalRamMode(undefined, "3", undefined, vhFasta(1000)) * 80 / 100 > 9.25 * GiB)
+	// other modes keep the 4 GiB floor
+	test.isEqual(4 * GiB, evalRamMode(undefined, "3", "7", vhFasta(1000)))
+	test.isEqual(4 * GiB, evalRamMode(undefined, "1", "5", vhFasta(1000)))
+	// the Memory setting stays a minimum over the larger intercept
+	test.isEqual(64 * GiB, evalRamMode(64, "1", "7", vhFasta(1000)))
 }
 
 TestSplitMemoryLimitInMiB := func() {

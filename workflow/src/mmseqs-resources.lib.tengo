@@ -6,10 +6,19 @@ helperResources := import(":helper-resources")
 f := exec.formula
 
 // Memory from the size of the target (clones) FASTA:
-//     need    = needInterceptGiB + needBytesPerTarget x targets
+//     need    = interceptGiB(searchType, kmerSize) + needBytesPerTarget x targets
 //     request = helperResources.request(need)
 // targets = FASTA bytes / fastaBytesPerTarget. The caller tags the target FASTA "targets".
-needInterceptGiB := 1       // GiB at zero targets
+// The assay FASTA adds nothing: 10^5 assay sequences grow only MMseqs2's reclaimable file cache.
+//
+// The intercept is the k-mer index table, a fixed size whatever the input. MMseqs2 stops with
+// "Cannot fit databases" when --split-memory-limit is below it. Measured peaks, MMseqs2 18.8cc5c:
+// protein index (search types 1, 2, 4) at k = 7: 9.9 GiB, needs a limit of 11.5G;
+// nucleotide index (search type 3) at the automatic k (15): 8.0 GiB, needs 9.25G.
+// Other k values: under 1 GiB.
+kmer7ProteinInterceptGiB := 10
+autoKNucleotideInterceptGiB := 9
+needInterceptGiB := 1       // GiB at zero targets, other modes
 needBytesPerTarget := 1181  // RAM bytes per target (1.1 GiB per 10^6 targets)
 fastaBytesPerTarget := 147  // FASTA bytes per target: 21-char key header, 122-aa VH, 80-column lines
 
@@ -23,14 +32,23 @@ splitMemoryLimit := "{int(system.ram.mib * 80 / 100)}M"
 // made before the formula.
 fallbackGiB := 64
 
+// interceptGiB returns the fixed need of the search: searchType is the --search-type value,
+// kmerSize the -k value, undefined when MMseqs2 picks it.
+interceptGiB := func(searchType, kmerSize) {
+	if searchType == "3" {
+		return is_undefined(kmerSize) ? autoKNucleotideInterceptGiB : needInterceptGiB
+	}
+	return kmerSize == "7" ? kmer7ProteinInterceptGiB : needInterceptGiB
+}
+
 // ram returns the RAM request. The block's Memory setting (GiB), when set, is a minimum:
 // the request is the larger of the formula and the setting. The static fallback is the
 // larger of fallbackGiB and the setting.
-ram := func(memSettingGiB) {
+ram := func(memSettingGiB, searchType, kmerSize) {
 	request := helperResources.request(f.size("targets").
 		dividedBy(fastaBytesPerTarget).
 		times(needBytesPerTarget).
-		plus(f.gib(needInterceptGiB)))
+		plus(f.gib(interceptGiB(searchType, kmerSize))))
 	fallbackMiB := fallbackGiB * 1024
 	if !is_undefined(memSettingGiB) {
 		settingMiB := int(memSettingGiB * 1024)
@@ -44,6 +62,7 @@ ram := func(memSettingGiB) {
 
 export {
 	ram: ram,
+	interceptGiB: interceptGiB,
 	defaultCpu: defaultCpu,
 	splitMemoryLimit: splitMemoryLimit
 }

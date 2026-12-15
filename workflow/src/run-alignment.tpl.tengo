@@ -31,7 +31,6 @@ self.body(func(args) {
 	mmseqs := exec.builder().
 		name("mmseqs-search").
 		software(mmseqsSw).
-		resources({ onCPU: { cpu: cpu, ram: mmseqsRes.ram(args.mem) } }).
 		arg("easy-search").
 		arg("assay.fasta").
 		arg("clones.fasta").
@@ -84,7 +83,9 @@ self.body(func(args) {
 		mmseqs = mmseqs.arg("-k").arg(kValue)
 	}
 
+	// after -k: the k-mer table size sets the fixed part of the request
 	mmseqs = mmseqs.
+		resources({ onCPU: { cpu: cpu, ram: mmseqsRes.ram(args.mem, mmseqsSearchType, kValue) } }).
 		addFile("clones.fasta", clonesFasta, { tag: "targets" }).
 		addFile("assay.fasta", assayFasta).
 		saveFile("results.tsv").
