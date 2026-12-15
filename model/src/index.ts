@@ -1,4 +1,4 @@
-import type { Modality, Settings } from "@platforma-open/milaboratories.immune-assay-data.kind";
+import type { Modality } from "@platforma-open/milaboratories.immune-assay-data.kind";
 import { kind } from "@platforma-open/milaboratories.immune-assay-data.kind";
 import type {
   DatasetOption,
@@ -17,11 +17,11 @@ import {
   createPlDataTableV2,
   DataModelBuilder,
   getFileNameFromHandle,
-  isImportFileHandleIndex,
   isPColumnSpec,
 } from "@platforma-sdk/model";
 import { getDefaultBlockLabel } from "./label";
 import { classifyDataset } from "./modality";
+import { applyParams, defaultData, defaultSettings, deriveTemplateParams } from "./params";
 import type {
   BlockArgs,
   BlockData,
@@ -35,12 +35,6 @@ import type {
 // as-is. Filtering them out instead would drop columns from the MSA frame while
 // data is still loading. Do not narrow this to drop `undefined`.
 type Column = PColumn<PColumnDataUniversal | undefined>;
-
-const defaultSettings = (): Settings => ({
-  coverageThreshold: 0.95,
-  identity: 0.9,
-  similarityType: "alignment-score",
-});
 
 const blockDataModel = new DataModelBuilder({ kind })
   .from<BlockData>("V20260519")
@@ -68,36 +62,9 @@ const blockDataModel = new DataModelBuilder({ kind })
     // the modality-reset watcher from clobbering user-tuned thresholds on reopen.
     lastAppliedModality: "antibody_tcr",
   }))
-  // `params` is absent when a block is created by hand rather than from a
-  // template, so every field the contract carries keeps its own default.
-  .init(({ params }) => ({
-    customBlockLabel: params?.customBlockLabel ?? "",
-    datasetRef: params?.datasetRef,
-    filterRef: params?.filterRef,
-    targetRef: params?.targetRef,
-    targetColumnLabel: params?.targetColumnLabel,
-    fileHandle: params?.fileHandle,
-    fileExtension: params?.fileExtension,
-    detectedXsvType: undefined,
-    importColumns: undefined,
-    sequenceColumnHeader: params?.sequenceColumnHeader,
-    selectedColumns: params?.selectedColumns ?? [],
-    settings: params?.settings ?? defaultSettings(),
-    lessSensitive: params?.lessSensitive ?? false,
-    maxSeqs: params?.maxSeqs ?? 10000,
-    mem: undefined,
-    cpu: undefined,
-    fileImportError: undefined,
-    tableState: createPlDataTableStateV2(),
-    alignmentModel: {},
-    lastAppliedModality: params?.lastAppliedModality,
-  }));
-
-/** The block's file handle when it can resolve on another machine, else undefined. */
-function shareableFileHandle(data: BlockData): BlockData["fileHandle"] {
-  const handle = data.fileHandle;
-  return handle !== undefined && isImportFileHandleIndex(handle) ? handle : undefined;
-}
+  // With `applyParams` declared, a block created from params is `applyParams(defaults, params)`,
+  // so `init` only gives the defaults.
+  .init(defaultData);
 
 export function deriveDefaultLabel(data: BlockData): string {
   return getDefaultBlockLabel({
@@ -171,37 +138,13 @@ export const platforma = BlockModelV3.create({ dataModel: blockDataModel, kind }
     };
   })
 
-  // The inverse of `init`: exactly the fields BlockParams declares, so exporting a block to
-  // a template and applying that template round-trip.
-  .templateParams((data) => {
-    // The assay file and everything describing it travel together, or not at all. An
-    // `upload://` handle is signed by the desktop that opened the file dialog and resolves
-    // nowhere else, so it is dropped — and with it the extension read off its filename and the
-    // column picks. Sending them alone would land picks that `setFile` wipes the moment a
-    // file is chosen.
-    const file = shareableFileHandle(data);
-    return {
-      customBlockLabel: data.customBlockLabel,
-      datasetRef: data.datasetRef,
-      filterRef: data.filterRef,
-      targetRef: data.targetRef,
-      targetColumnLabel: data.targetColumnLabel,
-      fileHandle: file,
-      fileExtension: file === undefined ? undefined : data.fileExtension,
-      sequenceColumnHeader: file === undefined ? undefined : data.sequenceColumnHeader,
-      selectedColumns: file === undefined ? undefined : data.selectedColumns,
-      settings: data.settings,
-      lessSensitive: data.lessSensitive,
-      maxSeqs: data.maxSeqs,
-      lastAppliedModality: data.lastAppliedModality,
-    };
-  })
+  .templateParams(deriveTemplateParams)
 
-  .prerunArgs(
-    (data): BlockPrerunArgs => ({
-      fileHandle: data.fileHandle,
-    }),
-  )
+  .applyParams(applyParams)
+
+  .prerunArgs((data): BlockPrerunArgs => ({
+    fileHandle: data.fileHandle,
+  }))
 
   // Datasets, each with its subset columns (`pl7.app/isSubset`, e.g. repertoire-labeling labels
   // or Lead Selection picks) as filters.
