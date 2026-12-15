@@ -6,6 +6,9 @@ f := exec.formula
 
 requestFloorGiB := 4
 requestNeedFactor := 2
+// Request of a helper step on a backend that cannot report input sizes: the largest
+// fixed request these steps made before the formulas.
+helperFallback := "16GiB"
 needInterceptMiB := 256 // Python interpreter and imports
 
 // Peak RAM bytes per input byte, for steps that load their whole input.
@@ -24,7 +27,8 @@ request := func(need) {
 // fromInput returns the request of a step that loads its whole input:
 //     need = needInterceptMiB + bytesPerInputByte x input size
 fromInput := func(bytesPerInputByte) {
-	return request(f.size().times(bytesPerInputByte).plus(f.mib(needInterceptMiB)))
+	return request(f.size().times(bytesPerInputByte).plus(f.mib(needInterceptMiB))).
+		staticFallback(helperFallback)
 }
 
 export {

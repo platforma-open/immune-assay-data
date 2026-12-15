@@ -19,17 +19,27 @@ defaultCpu := 2
 // itself from node RAM and is OOM-killed under a pod limit.
 splitMemoryLimit := "{int(system.ram.mib * 80 / 100)}M"
 
+// Request on a backend that cannot report input sizes, GiB: the fixed request the block
+// made before the formula.
+fallbackGiB := 64
+
 // ram returns the RAM request. The block's Memory setting (GiB), when set, is a minimum:
-// the request is the larger of the formula and the setting.
+// the request is the larger of the formula and the setting. The static fallback is the
+// larger of fallbackGiB and the setting.
 ram := func(memSettingGiB) {
 	request := helperResources.request(f.size("targets").
 		dividedBy(fastaBytesPerTarget).
 		times(needBytesPerTarget).
 		plus(f.gib(needInterceptGiB)))
-	if is_undefined(memSettingGiB) {
-		return request
+	fallbackMiB := fallbackGiB * 1024
+	if !is_undefined(memSettingGiB) {
+		settingMiB := int(memSettingGiB * 1024)
+		request = request.atLeast(f.mib(settingMiB))
+		if settingMiB > fallbackMiB {
+			fallbackMiB = settingMiB
+		}
 	}
-	return request.atLeast(f.mib(int(memSettingGiB * 1024)))
+	return request.staticFallback(string(fallbackMiB) + "MiB")
 }
 
 export {

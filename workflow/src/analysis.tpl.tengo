@@ -143,9 +143,10 @@ prepareAssayFile := func(file, xsvType, sequenceColumnHeader) {
  * downstream post-processing runs unchanged.
  */
 runSequenceMatch := func(assayTsv, clonesTsv, mem, cpu) {
+	// The Memory setting is a minimum: it raises the 16 GiB request and never lowers it.
 	matchMem := "16GiB"
-	if !is_undefined(mem) {
-		matchMem = string(int(mem)) + "GiB"
+	if !is_undefined(mem) && mem > 16 {
+		matchMem = string(int(mem * 1024)) + "MiB"
 	}
 	matchCpu := 1
 	if !is_undefined(cpu) {
