@@ -3,6 +3,7 @@
 "@platforma-open/milaboratories.immune-assay-data.model": patch
 "@platforma-open/milaboratories.immune-assay-data.ui": patch
 "@platforma-open/milaboratories.immune-assay-data.workflow": patch
+"@platforma-open/milaboratories.immune-assay-data.sequence-match": patch
 "@platforma-open/milaboratories.immune-assay-data.xlsx-to-csv": patch
 ---
 
@@ -12,4 +13,5 @@
 - The Memory and CPU settings take effect for alignment and sequence match; Memory is a minimum there too
 - When several assay sequences match a clone equally well, the one with the highest identity is chosen, then the highest sequence id, the same way on every run
 - Excel import no longer runs out of memory on wide sheets
+- Sequence Match no longer runs out of memory when short assay sequences match many clones
 - Small bug fixes and improvements
