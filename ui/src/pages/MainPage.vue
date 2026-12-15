@@ -567,7 +567,10 @@ const similarityTypeOptions = [
           :step="1"
           :max-value="1012"
         >
-          <template #tooltip> Sets the amount of memory to use for the alignment. </template>
+          <template #tooltip>
+            Minimum memory for the alignment. It still requests more when its input needs more.
+            Leave empty to size it from the input.
+          </template>
         </PlNumberField>
 
         <PlNumberField
