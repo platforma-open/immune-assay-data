@@ -16,7 +16,7 @@ self.body(func(inputs) {
 		return { uniqueValuesMap: {} }
 	}
 
-	uniqueValuesWf := pt.workflow()
+	uniqueValuesWf := pt.workflow().name("unique-values")
 	baseDf := uniqueValuesWf.frame({
 		file: assayDataTsv,
 		xsvType: "tsv"

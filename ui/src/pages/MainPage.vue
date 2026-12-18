@@ -567,7 +567,10 @@ const similarityTypeOptions = [
           :step="1"
           :max-value="1012"
         >
-          <template #tooltip> Sets the amount of memory to use for the alignment. </template>
+          <template #tooltip>
+            Minimum memory for the alignment or sequence match. The step still requests more when
+            its input needs more. Leave empty to size it automatically.
+          </template>
         </PlNumberField>
 
         <PlNumberField
@@ -577,7 +580,9 @@ const similarityTypeOptions = [
           :step="1"
           :max-value="128"
         >
-          <template #tooltip> Sets the number of CPU cores to use for the alignment. </template>
+          <template #tooltip>
+            Sets the number of CPU cores to use for the alignment or sequence match.
+          </template>
         </PlNumberField>
       </PlAccordionSection>
     </PlSlideModal>

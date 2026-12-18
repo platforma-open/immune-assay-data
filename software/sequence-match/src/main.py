@@ -27,9 +27,45 @@ HEADER = [
 ]
 
 
+# Clones matched at a time. Memory follows the matches of one batch, not of the whole run.
+CLONES_PER_BATCH = 100_000
+
+
 def write_empty(path: str) -> None:
     """Header-only output — matches the MMseqs2 path's empty-result shape."""
     pl.DataFrame({c: [] for c in HEADER}).write_csv(path, separator="\t")
+
+
+def match_batch(clones: pl.DataFrame, assay: pl.DataFrame, needles: list[str]) -> pl.DataFrame:
+    """One output row per (clone, contained assay sequence), sorted by clone, then assay id."""
+    # Aho-Corasick: which assay needles each clone contains. overlapping=True is
+    # required for recall: every occurrence is reported, even overlapping ones.
+    hits = (
+        clones.with_columns(
+            pl.col("cseq").str.extract_many(needles, overlapping=True).alias("qseq"),
+        )
+        .explode("qseq")
+        .drop_nulls("qseq")
+        .select("target", "qseq")
+        .unique()  # one row per (clone, assay needle)
+    )
+    return (
+        hits.join(assay, on="qseq", how="inner")  # attach the assay query id
+        .with_columns(pl.col("qseq").str.len_chars().cast(pl.Int64).alias("alnlen"))
+        .with_columns(
+            pl.lit(100.0).alias("pident"),
+            pl.lit(0, dtype=pl.Int64).alias("mismatch"),
+            pl.lit(0, dtype=pl.Int64).alias("gapopen"),
+            pl.lit(1, dtype=pl.Int64).alias("qstart"),
+            pl.col("alnlen").alias("qend"),
+            pl.lit(1, dtype=pl.Int64).alias("tstart"),
+            pl.col("alnlen").alias("tend"),
+            pl.lit(0.0).alias("evalue"),
+            pl.col("alnlen").cast(pl.Float64).alias("bits"),
+        )
+        .select(HEADER)
+        .sort(["target", "query"])  # deterministic, canonical output
+    )
 
 
 def main() -> None:
@@ -55,43 +91,21 @@ def main() -> None:
         write_empty(args.output)
         return
 
-    # Aho-Corasick: which assay needles each clone contains. overlapping=True is
-    # required for recall — every occurrence is reported, even overlapping ones.
-    hits = (
-        clones.with_columns(
-            pl.col("cseq").str.extract_many(needles, overlapping=True).alias("qseq"),
-        )
-        .explode("qseq")
-        .drop_nulls("qseq")
-        .select("target", "qseq")
-        .unique()  # one row per (clone, assay needle)
-    )
-
-    if hits.height == 0:
-        write_empty(args.output)
-        return
-
-    res = (
-        hits.join(assay, on="qseq", how="inner")  # attach the assay query id
-        .with_columns(pl.col("qseq").str.len_chars().cast(pl.Int64).alias("alnlen"))
-        .with_columns(
-            pl.lit(100.0).alias("pident"),
-            pl.lit(0, dtype=pl.Int64).alias("mismatch"),
-            pl.lit(0, dtype=pl.Int64).alias("gapopen"),
-            pl.lit(1, dtype=pl.Int64).alias("qstart"),
-            pl.col("alnlen").alias("qend"),
-            pl.lit(1, dtype=pl.Int64).alias("tstart"),
-            pl.col("alnlen").alias("tend"),
-            pl.lit(0.0).alias("evalue"),
-            pl.col("alnlen").cast(pl.Float64).alias("bits"),
-        )
-        .select(HEADER)
-        .sort(["target", "query"])  # deterministic, canonical output
-    )
-    res.write_csv(args.output, separator="\t")
+    # Batches of clones in target order, each written sorted, add up to the fully sorted output.
+    clones = clones.sort("target")
+    matches = 0
+    matched_clones = 0
+    matched_queries: set[str] = set()
+    with open(args.output, "wb") as out:
+        for batch in clones.iter_slices(CLONES_PER_BATCH):
+            res = match_batch(batch, assay, needles)
+            res.write_csv(out, separator="\t", include_header=out.tell() == 0)
+            matches += res.height
+            matched_clones += res["target"].n_unique()
+            matched_queries.update(res["query"].unique())
     print(
-        f"Sequence match (containment): {res.height} matches, "
-        f"{res['target'].n_unique()} clonotypes, {res['query'].n_unique()} assay sequences.",
+        f"Sequence match (containment): {matches} matches, "
+        f"{matched_clones} clonotypes, {len(matched_queries)} assay sequences.",
     )
 
 

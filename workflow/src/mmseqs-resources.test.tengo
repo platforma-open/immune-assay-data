@@ -1,0 +1,95 @@
+// Unit tests for the MMseqs2 easy-search resource requests. Pure Tengo, no backend.
+// Run with `pl-tengo test` from workflow/.
+
+test := import("@platforma-sdk/workflow-tengo:test")
+exec := import("@platforma-sdk/workflow-tengo:exec")
+res := import(":mmseqs-resources")
+
+f := exec.formula
+
+GiB := 1073741824
+
+// Evaluate the RAM formula against a target FASTA of sizeBytes, with the Memory setting (GiB),
+// search type and -k value.
+evalRamMode := func(memSettingGiB, searchType, kmerSize, sizeBytes) {
+	fileName := "clones.fasta"
+	resolved := f.resolveAst(res.ram(memSettingGiB, searchType, kmerSize), { targets: [fileName] }, [fileName])
+	resolver := {
+		size: func(files) { return sizeBytes },
+		lineCount: func(files) { return 0 }
+	}
+	return f.evaluateResource(resolved, resolver, "test")
+}
+
+// Default amino acid search, MMseqs2 picks k.
+evalRamWith := func(memSettingGiB, sizeBytes) { return evalRamMode(memSettingGiB, "1", undefined, sizeBytes) }
+
+evalRam := func(sizeBytes) { return evalRamWith(undefined, sizeBytes) }
+
+// FASTA bytes of n VH targets in the block's format.
+vhFasta := func(n) { return n * 147 }
+
+TestRamFloor := func() {
+	test.isEqual(4 * GiB, evalRam(0))
+	test.isEqual(4 * GiB, evalRam(vhFasta(100000)))
+	// 2 x (1 GiB + 1.1 GiB) = 4.2 GiB at 10^6 targets
+	test.isTrue(evalRam(vhFasta(1000000)) > 4 * GiB)
+}
+
+TestRamTwiceNeed := func() {
+	// 10^7 VH targets: measured need 11.8 GiB; request 2 x (1 + 11.0) = 24 GiB
+	r := evalRam(vhFasta(10000000))
+	test.isTrue(r >= 2 * 11.8 * GiB)
+	test.isTrue(r < 24.1 * GiB)
+	// no upper cap: 10^8 targets about 222 GiB
+	test.isTrue(evalRam(vhFasta(100000000)) > 200 * GiB)
+}
+
+TestMemorySettingIsAMinimum := func() {
+	// above the formula: the setting
+	test.isEqual(128 * GiB, evalRamWith(128, vhFasta(1000000)))
+	// below the formula: the formula, never less
+	test.isEqual(evalRam(vhFasta(1000000)), evalRamWith(2, vhFasta(1000000)))
+	test.isEqual(evalRam(vhFasta(100000000)), evalRamWith(128, vhFasta(100000000)))
+	// fractional value kept to the MiB
+	test.isEqual(6 * GiB + 512 * 1048576, evalRamWith(6.5, vhFasta(1000)))
+}
+
+TestStaticFallback := func() {
+	test.isEqual("65536MiB", f.fallbackOf(res.ram(undefined, "1", undefined)))
+	test.isEqual("65536MiB", f.fallbackOf(res.ram(8, "1", "7")))
+	test.isEqual("131072MiB", f.fallbackOf(res.ram(128, "3", undefined)))
+}
+
+TestInterceptFromKmerTable := func() {
+	// protein index at k = 7 (Fast mode): 10 GiB, whatever the search type over it
+	for st in ["1", "2", "4"] {
+		test.isEqual(10, res.interceptGiB(st, "7"))
+		test.isEqual(1, res.interceptGiB(st, undefined))
+		// short peptides: k = 5
+		test.isEqual(1, res.interceptGiB(st, "5"))
+	}
+	// nucleotide index: automatic k (15) 9 GiB, k = 7 small
+	test.isEqual(9, res.interceptGiB("3", undefined))
+	test.isEqual(1, res.interceptGiB("3", "7"))
+}
+
+TestRamFixedKmerTable := func() {
+	// tiny input: 2 x 10 GiB for Fast mode, its split limit 16G above the 11.5G MMseqs2 needs
+	r := evalRamMode(undefined, "4", "7", vhFasta(1000))
+	test.isTrue(r >= 20 * GiB && r < 20.1 * GiB)
+	test.isTrue(evalRamMode(undefined, "1", "7", vhFasta(1000)) * 80 / 100 > 11.5 * GiB)
+	// nucleotide, automatic k: 2 x 9 GiB, split limit 14.4G above 9.25G
+	test.isTrue(evalRamMode(undefined, "3", undefined, vhFasta(1000)) >= 18 * GiB)
+	test.isTrue(evalRamMode(undefined, "3", undefined, vhFasta(1000)) * 80 / 100 > 9.25 * GiB)
+	// other modes keep the 4 GiB floor
+	test.isEqual(4 * GiB, evalRamMode(undefined, "3", "7", vhFasta(1000)))
+	test.isEqual(4 * GiB, evalRamMode(undefined, "1", "5", vhFasta(1000)))
+	// the Memory setting stays a minimum over the larger intercept
+	test.isEqual(64 * GiB, evalRamMode(64, "1", "7", vhFasta(1000)))
+}
+
+TestSplitMemoryLimitInMiB := func() {
+	// MiB of the grant, not base-10 GB: GB rounds down and loses up to 7 % per GiB
+	test.isEqual("{int(system.ram.mib * 80 / 100)}M", res.splitMemoryLimit)
+}
